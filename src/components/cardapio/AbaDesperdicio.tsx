@@ -28,12 +28,11 @@ export function AbaDesperdicio({
   podeEditar: boolean;
 }) {
   const { estimativas } = useEstimativas();
-  const [dia, setDia] = useState(0);
+  const [dia, setDia] = useState(() => (new Date().getDay() + 6) % 7);
   const [prato, setPrato] = useState('');
   const [produzido, setProduzido] = useState('');
-  const [consumido, setConsumido] = useState('');
+  const [sobrou, setSobrou] = useState('');
   const [unid, setUnid] = useState<'porções' | 'kg'>('porções');
-  const [motivo, setMotivo] = useState('');
 
   const valores = useMemo(() => {
     const mapa = new Map<string, ReturnType<typeof estimarValorDesperdicio>>();
@@ -98,24 +97,28 @@ export function AbaDesperdicio({
   };
 
   const lancar = () => {
-    const p = prato.trim() || estado.dias[dia]?.principal || '';
-    if (!p || !(Number(produzido) > 0)) {
-      toast('Informe o prato e a quantidade produzida', 'erro');
+    const p = prato.trim();
+    const quantidadeProduzida = Number(produzido);
+    const quantidadeSobra = Number(sobrou);
+    if (!p || !produzido.trim() || !Number.isFinite(quantidadeProduzida) || quantidadeProduzida <= 0) {
+      toast('Informe o item e a quantidade produzida', 'erro');
+      return;
+    }
+    if (!sobrou.trim() || !Number.isFinite(quantidadeSobra) || quantidadeSobra < 0 || quantidadeSobra > quantidadeProduzida) {
+      toast('Informe quanto sobrou, de zero até a quantidade produzida', 'erro');
       return;
     }
     adicionar({
       dia,
       prato: p,
-      produzido: Number(produzido),
-      consumido: Number(consumido) || 0,
+      produzido: quantidadeProduzida,
+      consumido: Number((quantidadeProduzida - quantidadeSobra).toFixed(10)),
       unid,
-      motivo: motivo.trim() || undefined,
     });
     toast('Desperdício registrado');
     setPrato('');
     setProduzido('');
-    setConsumido('');
-    setMotivo('');
+    setSobrou('');
   };
 
   return (
@@ -125,7 +128,7 @@ export function AbaDesperdicio({
         <Kpi
           rotulo="Valor da sobra"
           valor={valorados.length > 0 ? `≈ ${formatarReais(totalCusto)}` : '—'}
-          detalhe={registros.length > 0 ? `${coberturaValor}% dos lançamentos valorados` : 'registre produzido e consumido'}
+          detalhe={registros.length > 0 ? `${coberturaValor}% dos lançamentos valorados` : 'registre produzido e sobra'}
           tom="vermelho"
         />
         <Kpi rotulo="Taxa de sobra" valor={taxaRotulo} detalhe="calculada dentro de cada unidade" tom={taxaCritica ? 'vermelho' : 'verde'} />
@@ -143,47 +146,34 @@ export function AbaDesperdicio({
       {podeEditar && (
         <Secao titulo="Registrar sobra do dia">
           <Cartao className="space-y-3">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div>
-                <label className={estiloRotulo}>Dia</label>
-                <select className={estiloInput} value={dia} onChange={(e) => setDia(Number(e.target.value))}>
-                  {DIAS_SEMANA.map((d, i) => (
-                    <option key={i} value={i}>
-                      {d.slice(0, 3)}
-                    </option>
-                  ))}
+            <div className="flex flex-wrap items-center gap-2 text-xs text-texto-suave">
+              <label className="flex items-center gap-1">
+                Dia
+                <select aria-label="Dia do registro" className={estiloInput} value={dia} onChange={(e) => setDia(Number(e.target.value))}>
+                  {DIAS_SEMANA.map((d, i) => <option key={i} value={i}>{d.slice(0, 3)}</option>)}
                 </select>
-              </div>
-              <div className="col-span-2 sm:col-span-3">
-                <label className={estiloRotulo}>Prato</label>
-                <input
-                  className={estiloInput}
-                  placeholder={estado.dias[dia]?.principal || 'Nome do prato'}
-                  value={prato}
-                  onChange={(e) => setPrato(e.target.value)}
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div>
-                <label className={estiloRotulo}>Produzido</label>
-                <input type="number" min={0} step="0.1" className={estiloInput} value={produzido} onChange={(e) => setProduzido(e.target.value)} />
-              </div>
-              <div>
-                <label className={estiloRotulo}>Consumido</label>
-                <input type="number" min={0} step="0.1" className={estiloInput} value={consumido} onChange={(e) => setConsumido(e.target.value)} />
-              </div>
-              <div>
-                <label className={estiloRotulo}>Unidade</label>
-                <select className={estiloInput} value={unid} onChange={(e) => setUnid(e.target.value as 'porções' | 'kg')}>
+              </label>
+              <label className="flex items-center gap-1">
+                Unidade
+                <select aria-label="Unidade das quantidades" className={estiloInput} value={unid} onChange={(e) => setUnid(e.target.value as 'porções' | 'kg')}>
                   <option value="porções">porções</option>
                   <option value="kg">kg</option>
                 </select>
-              </div>
-              <div>
-                <label className={estiloRotulo}>Motivo</label>
-                <input className={estiloInput} placeholder="ex.: demanda menor" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
-              </div>
+              </label>
+            </div>
+            <label className="block">
+              <span className={estiloRotulo}>Nome do item</span>
+              <input className={estiloInput} placeholder="Ex.: arroz" value={prato} onChange={(e) => setPrato(e.target.value)} />
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block">
+                <span className={estiloRotulo}>Produzido ({unid})</span>
+                <input type="number" inputMode="decimal" min={0} step="any" className={estiloInput} value={produzido} onChange={(e) => setProduzido(e.target.value)} />
+              </label>
+              <label className="block">
+                <span className={estiloRotulo}>Sobrou ({unid})</span>
+                <input type="number" inputMode="decimal" min={0} max={produzido || undefined} step="any" className={estiloInput} value={sobrou} onChange={(e) => setSobrou(e.target.value)} />
+              </label>
             </div>
             <Botao onClick={lancar} className="w-full">
               Registrar desperdício
@@ -235,7 +225,7 @@ export function AbaDesperdicio({
                           {r.prato} <span className="font-normal text-texto-suave">· {DIAS_SEMANA[r.dia].slice(0, 3)}</span>
                         </p>
                         <p className="text-caption text-texto-suave">
-                          produziu {formatarQtd(r.produzido)} · consumiu {formatarQtd(r.consumido)} {r.unid}
+                          produziu {formatarQtd(r.produzido)} {r.unid}
                           {valor != null ? ` · ≈ ${formatarReais(valor)}` : ''}
                           {r.motivo ? ` · ${r.motivo}` : ''}
                         </p>

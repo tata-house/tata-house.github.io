@@ -23,7 +23,7 @@ import {
 import { registrarVersao } from './historico-semana';
 import { estadoSemAnexosSemana, hidratarAnexosSemana, persistirAnexosSemana } from './anexos-semana';
 import { linhasDoDia, normalizar, PESSOAS_PADRAO } from './motor';
-import { cardapioFixoParaSemana } from './cardapio-fixo-2026';
+import { cardapioFixoParaSemana, ehFechamento2026Legado, FIM_CARDAPIO_PLANEJADO } from './cardapio-fixo-2026';
 import historicoPlanilhaJson from './historico-planilha.json';
 import {
   fatorEfetivo,
@@ -238,9 +238,9 @@ export function idsSemanas(): string[] {
   const hoje = new Date();
   const ids: string[] = [];
   const inicio = datasDaSemana(idSemanaIso(hoje))[0];
-  const fim2026 = datasDaSemana('2026-S53')[0];
-  const semanasAteFim = Math.ceil((fim2026.getTime() - inicio.getTime()) / (7 * 86400000));
-  const horizonte = inicio <= fim2026 ? Math.max(7, semanasAteFim) : 7;
+  const fimPlanejado = datasDaSemana(FIM_CARDAPIO_PLANEJADO)[0];
+  const semanasAteFim = Math.ceil((fimPlanejado.getTime() - inicio.getTime()) / (7 * 86400000));
+  const horizonte = inicio <= fimPlanejado ? Math.max(7, semanasAteFim) : 7;
 
   for (let off = 0; off <= horizonte; off++) {
     const d = new Date(hoje);
@@ -323,7 +323,16 @@ function semanaTemCardapioIniciado(estado: EstadoSemana): boolean {
  *  Qualquer cardápio já iniciado pela operação continua autoritativo. */
 export function aplicarCardapioFixoSeVazio(semanaId: string, estado: EstadoSemana): EstadoSemana {
   const fixo = cardapioFixoParaSemana(semanaId);
-  if (!fixo || semanaTemCardapioIniciado(estado)) return estado;
+  // A nova programação começa em 28/12. Atualize apenas a antiga semana
+  // automática ainda em rascunho e sem ajustes operacionais, preservando
+  // as semanas que já foram planejadas, editadas ou aprovadas pela equipe.
+  const fechamentoLegado = semanaId === '2026-S53'
+    && estado.etapa === 'rascunho'
+    && !Object.keys(estado.ajustes ?? {}).length
+    && !Object.keys(estado.manuais ?? {}).length
+    && !Object.keys(estado.status ?? {}).length
+    && ehFechamento2026Legado(estado.dias);
+  if (!fixo || (semanaTemCardapioIniciado(estado) && !fechamentoLegado)) return estado;
 
   return {
     ...estado,

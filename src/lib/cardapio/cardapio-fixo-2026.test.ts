@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { cardapioFixoParaSemana, semanaModeloOutubroPara, semanaUsaBagLeiteCondensado, sobremesaSemFrutaAutomatica } from './cardapio-fixo-2026';
-import { aplicarCardapioFixoSeVazio, idsSemanas, semanaVazia } from './estado';
+import { aplicarCardapioFixoSeVazio, datasDaSemana, idsSemanas, semanaVazia } from './estado';
 import { listaDoDia, PESSOAS_PADRAO, proteinaDoPrato, validarSemana } from './motor';
 import { resolverPreco } from './precos';
 
@@ -21,16 +21,55 @@ describe('cardápio fixo out-dez/2026', () => {
     expect(s52).toEqual(s44);
     expect(s41?.[0]?.principal).toBe('Carne de panela com batatas');
   });
-  it('termina em 31/12 sem criar cardápio para janeiro', () => {
-    const s53 = cardapioFixoParaSemana('2026-S53');
+  it('inicia o ciclo de 2027 em 28/12/2026 e mantém a semana completa até 03/01', () => {
+    const s53 = cardapioFixoParaSemana('2026-S53')!;
+    expect(s53).toHaveLength(7);
+    expect(s53.every(Boolean)).toBe(true);
+    expect(s53[0]?.guarnicao).toBe('Couve manteiga');
+    expect(s53[1]?.guarnicao).toBe('Batata assada com ervas');
+    expect(s53[4]?.principal).toBe('Cubos de frango no molho');
+    expect(semanaUsaBagLeiteCondensado('2026-S53')).toBe(true);
+    expect(cardapioFixoParaSemana('2027-S01')?.[0]?.guarnicao).toBe('Purê de batata');
+    expect(cardapioFixoParaSemana('2027-S01')?.[1]?.guarnicao).toBe('Batata frita');
+  });
 
-    expect(s53?.slice(0, 4).every(Boolean)).toBe(true);
-    expect(s53?.slice(0, 4).map((d) => d?.sobremesa)).toEqual([
-      'Fruta', 'Fruta', 'Pudim de baunilha', 'Gelatina colorida',
-    ]);
-    expect(s53?.slice(4)).toEqual([null, null, null]);
-    expect(semanaUsaBagLeiteCondensado('2026-S53')).toBe(false);
-    expect(cardapioFixoParaSemana('2027-S01')).toBeNull();
+  it('cobre todos os dias de 2027 sem lacunas e encerra em 31/12', () => {
+    const ids = ['2026-S53', ...Array.from({ length: 52 }, (_, i) => '2027-S' + String(i + 1).padStart(2, '0'))];
+    const dias = ids.flatMap((id) => {
+      const semana = cardapioFixoParaSemana(id)!;
+      return datasDaSemana(id).flatMap((data, i) => semana[i] ? [data.toISOString().slice(0, 10)] : []);
+    });
+    expect(dias).toHaveLength(369);
+    expect(new Set(dias).size).toBe(369);
+    expect(dias[0]).toBe('2026-12-28');
+    expect(dias.at(-1)).toBe('2027-12-31');
+    expect(dias.filter((d) => d.startsWith('2027-'))).toHaveLength(365);
+    expect(cardapioFixoParaSemana('2028-S01')).toBeNull();
+    expect(cardapioFixoParaSemana('2027-S53')).toBeNull();
+    expect(cardapioFixoParaSemana('2027-S52')?.slice(5)).toEqual([null, null]);
+    for (let i = 0; i < ids.length - 1; i++) {
+      const ciclo = cardapioFixoParaSemana(ids[i % 4])!;
+      expect(cardapioFixoParaSemana(ids[i])).toEqual(ciclo);
+      expect(ciclo.every((d) => d?.guarnicaoFixa === 'Arroz e Feijão')).toBe(true);
+    }
+  });
+
+  it('migra o fechamento automático legado sem alterar pessoas ou um cardápio manual', () => {
+    const legado = semanaVazia();
+    const antes = cardapioFixoParaSemana('2026-S41')!;
+    const sobremesas = ['Fruta', 'Fruta', 'Pudim de baunilha', 'Gelatina colorida'];
+    legado.dias = legado.dias.map((d, i) => i < 4
+      ? { ...d, ...antes[i]!, sobremesa: sobremesas[i] }
+      : d);
+    legado.dias[0].pessoas = 77;
+    const novo = aplicarCardapioFixoSeVazio('2026-S53', legado);
+    expect(novo.dias[0].guarnicao).toBe('Couve manteiga');
+    expect(novo.dias[0].pessoas).toBe(77);
+    expect(novo.dias[6].principal).toBe('Frango ao barbecue');
+    const manual = { ...legado, dias: legado.dias.map((d, i) => i === 0 ? { ...d, principal: 'Exceção operacional' } : d) };
+    expect(aplicarCardapioFixoSeVazio('2026-S53', manual)).toEqual(manual);
+    const aprovado = { ...legado, etapa: 'cozinha' as const };
+    expect(aplicarCardapioFixoSeVazio('2026-S53', aprovado)).toEqual(aprovado);
   });
 
   it('não produz erros de rotação nas 12 semanas completas', () => {
@@ -133,6 +172,7 @@ describe('cardápio fixo out-dez/2026', () => {
       const semanas = idsSemanas();
       expect(semanas).toContain('2026-S41');
       expect(semanas).toContain('2026-S53');
+      expect(semanas).toContain('2027-S52');
     } finally {
       vi.useRealTimers();
     }
@@ -186,7 +226,7 @@ describe('cardápio fixo out-dez/2026', () => {
     expect(semanaModeloOutubroPara('2026-S53')).toBeNull();
   });
 
-  it('concentra uma bag de até 5 L só nas semanas 1 e 3, sem abrir bag no fechamento', () => {
+  it('concentra uma bag de até 5 L nas semanas 1 e 3 do ciclo de 2026', () => {
     const litrosDaSemana = (id: string) =>
       comPessoas(cardapioFixoParaSemana(id)!)
         .flatMap((d) => listaDoDia(d))
@@ -200,9 +240,9 @@ describe('cardápio fixo out-dez/2026', () => {
     }
     expect(litrosDaSemana('2026-S42')).toBe(0);
     expect(litrosDaSemana('2026-S44')).toBe(0);
-    expect(litrosDaSemana('2026-S53')).toBe(0);
+    expect(litrosDaSemana('2026-S53')).toBeGreaterThan(0);
     expect(semanaUsaBagLeiteCondensado('2026-S41')).toBe(true);
     expect(semanaUsaBagLeiteCondensado('2026-S42')).toBe(false);
-    expect(semanaUsaBagLeiteCondensado('2026-S53')).toBe(false);
+    expect(semanaUsaBagLeiteCondensado('2026-S53')).toBe(true);
   });
 });

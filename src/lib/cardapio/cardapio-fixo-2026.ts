@@ -70,6 +70,67 @@ const FINAL_2026: DiaFixo[] = [
   { ...CICLO[0][3], sobremesa: 'Gelatina colorida' },
 ];
 
+// Cardápio mensal aprovado em 21/12/2026. Semana 1: 28/12/2026–03/01/2027.
+// As quatro guarnições manuscritas substituem o texto impresso.
+const CICLO_2027: DiaFixo[][] = [
+  [
+    dia('Carne de panela com batatas', 'Couve manteiga', 'Alface, pepino e cenoura', 'Arroz-doce'),
+    dia('Lombo suíno', 'Batata assada com ervas', 'Alface, pepino e cenoura', 'Fruta'),
+    dia('Filé de frango à pizzaiolo', 'Creme de milho', 'Beterraba cozida', 'Mousse de maracujá'),
+    dia('Escondidinho de carne moída', 'Legumes salteados', 'Repolho com alface', 'Gelatina cremosa'),
+    dia('Cubos de frango no molho', 'Macarrão alho e óleo com brócolis', 'Cenoura e beterraba ralada', 'Fruta'),
+    dia('Filé de pescada com crosta de ervas', 'Purê de batata', 'Mix de folhas', 'Fruta'),
+    dia('Frango ao barbecue', 'Farofa de cenoura', 'Repolho com manga', 'Cocada cremosa'),
+  ],
+  [
+    dia('Filé de coxa no molho de tomate', 'Purê de batata', 'Repolho com alface', 'Fruta'),
+    dia('Iscas de carne acebolada', 'Batata frita', 'Cenoura e beterraba ralada', 'Pudim de leite em pó'),
+    dia('Moqueca de pescada', 'Pirão', 'Repolho com manga', 'Salada de frutas'),
+    dia('Feijoada com costelinha', 'Farofa de cenoura', 'Alface, pepino e cenoura', 'Fruta'),
+    dia('Filé de frango grelhado', 'Batata rústica assada', 'Mix de folhas com milho', 'Fruta'),
+    dia('Strogonoff de carne', 'Batata palha', 'Alface, pepino e cenoura', 'Gelatina colorida'),
+    dia('Panqueca de carne ao sugo', 'Creme de milho', 'Alface e cenoura', 'Curau'),
+  ],
+  [
+    dia('Pescada empanada', 'Purê de batata', 'Alface, pepino e cenoura', 'Fruta'),
+    dia('Coxa e sobrecoxa assada', 'Creme de milho', 'Cenoura e beterraba ralada', 'Arroz-doce'),
+    dia('Lasanha à bolonhesa', 'Abobrinha refogada', 'Alface e cebola roxa', 'Gelatina cremosa'),
+    dia('Strogonoff de frango', 'Batata palha', 'Mix de folhas', 'Mousse de morango'),
+    dia('Churrasco de panela', 'Mandioca cozida', 'Salada de legumes', 'Salada de frutas'),
+    dia('Panqueca de frango ao sugo', 'Purê de abóbora', 'Repolho com alface', 'Fruta'),
+    dia('Feijoada com costelinha', 'Farofa simples', 'Cenoura e beterraba ralada', 'Cocada cremosa'),
+  ],
+  [
+    dia('Acém ao molho de tomate', 'Purê de batata', 'Cenoura e beterraba ralada', 'Fruta'),
+    dia('Filé de frango à parmegiana', 'Batata frita', 'Alface, pepino e cenoura', 'Fruta'),
+    dia('Lombo suíno', 'Farofa de banana', 'Repolho com manga', 'Fruta (melancia)'),
+    dia('Macarrão com carne moída', 'Legumes salteados', 'Repolho com alface', 'Gelatina colorida'),
+    dia('Tiras de frango aceboladas', 'Creme de milho', 'Alface, pepino e cenoura', 'Fruta'),
+    dia('Vaca atolada (costela com mandioca)', 'Farofa simples', 'Mix de folhas', 'Salada de frutas'),
+    dia('Frango assado com batatas', 'Farofa de cenoura', 'Alface, pepino e cenoura', 'Fruta (melancia)'),
+  ],
+];
+
+// A virada do ano ISO mantém a sequência semanal e limita o plano a 31/12/2027.
+export const FIM_CARDAPIO_PLANEJADO = '2027-S52';
+
+function indiceCiclo2027(id: string): number | null {
+  if (id === '2026-S53') return 0;
+  const match = /^2027-S(\d{2})$/.exec(id);
+  if (!match) return null;
+  const semana = Number(match[1]);
+  return semana >= 1 && semana <= 52 ? semana % 4 : null;
+}
+
+/** Reconhece apenas o antigo cardápio automático de 28–31/12, não uma edição manual. */
+export function ehFechamento2026Legado(dias: DiaCardapio[]): boolean {
+  const campos = ['principal', 'guarnicaoFixa', 'guarnicao', 'salada', 'sobremesa'] as const;
+  return dias.length === 7 && dias.every((d, i) => {
+    const antigo = FINAL_2026[i] ?? dia('', '', '', '');
+    return campos.every((campo) => d[campo] === antigo[campo]);
+  });
+}
+
 const LC_LITROS_POR_PESSOA: Record<string, number> = {
   'arroz-doce': 0.0138,
   'mousse de maracuja': 0.02,
@@ -99,6 +160,8 @@ export function semanaModeloOutubroPara(id: string): string | null {
 }
 
 export function semanaUsaBagLeiteCondensado(id: string): boolean {
+  const ciclo2027 = indiceCiclo2027(id);
+  if (ciclo2027 !== null) return ciclo2027 === 0 || ciclo2027 === 2;
   const semana = numeroSemana(id);
   if (semana === null || semana < 41 || semana > 52) return false;
   const posicao = (semana - 41) % 4;
@@ -107,11 +170,12 @@ export function semanaUsaBagLeiteCondensado(id: string): boolean {
 
 export function cardapioFixoParaSemana(id: string): Array<DiaFixo | null> | null {
   const semana = numeroSemana(id);
-  if (semana === null || semana < 41 || semana > 53) return null;
-  if (semana === 53) {
-    return Array.from({ length: 7 }, (_, i) =>
-      i < FINAL_2026.length ? { ...FINAL_2026[i] } : null,
+  const ciclo2027 = indiceCiclo2027(id);
+  if (ciclo2027 !== null) {
+    return CICLO_2027[ciclo2027].map((d, i) =>
+      id === FIM_CARDAPIO_PLANEJADO && i >= 5 ? null : { ...d },
     );
   }
+  if (semana === null || semana < 41 || semana > 52) return null;
   return CICLO[(semana - 41) % CICLO.length].map((d) => ({ ...d }));
 }
